@@ -10,4 +10,4 @@ wheels/
 .venv
 
 # Local SQLite data
-*.db
+# *.db
