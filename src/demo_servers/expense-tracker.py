@@ -8,8 +8,8 @@ from fastmcp import FastMCP
 #setup the server
 mcp = FastMCP(name="ExpenseTracker")
 
-# Database file lives next to this script by default. On a remote host, point
-# EXPENSES_DB_PATH at a persistent disk so data survives restarts/redeploys.
+# Database file lives next to this script by default. 
+# On a remote host, point EXPENSES_DB_PATH at a persistent disk so data survives restarts/redeploys.
 DB_PATH = Path(os.environ.get("EXPENSES_DB_PATH", Path(__file__).parent / "expenses.db"))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 

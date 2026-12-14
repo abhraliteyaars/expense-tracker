@@ -1,0 +1,11 @@
+{
+	"folders": [
+		{
+			"path": "../.."
+		},
+		{
+			"path": "../../../../MCP_client"
+		}
+	],
+	"settings": {}
+}

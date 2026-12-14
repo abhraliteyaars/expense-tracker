@@ -8,10 +8,10 @@
         "start-stdio"
       ],
       "env": {
-        "ALTIMATE_EXTENSION_RPC": "/var/folders/00/rrshny6s24x2x2ysy67ts_5m0000gn/T/altimate-mcp-81718.sock",
+        "ALTIMATE_EXTENSION_RPC": "/var/folders/00/rrshny6s24x2x2ysy67ts_5m0000gn/T/altimate-mcp-96731.sock",
         "ELECTRON_RUN_AS_NODE": "1"
       },
-      "updatedAt": "2026-12-11T14:44:29.780Z"
+      "updatedAt": "2026-12-14T15:30:55.085Z"
     }
   }
 }
