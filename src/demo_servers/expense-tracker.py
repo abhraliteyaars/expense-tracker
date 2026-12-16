@@ -1,44 +1,29 @@
-import os
-import sqlite3
-from datetime import datetime
-from pathlib import Path
 
+#this code exists to migrate whatever data we have created in our local db to neon db
+import os
+from datetime import datetime
+
+import psycopg
 from fastmcp import FastMCP
+from psycopg.rows import DictRow, dict_row
 
 #setup the server
 mcp = FastMCP(name="ExpenseTracker")
 
-# Database file lives next to this script by default. 
-# On a remote host, point EXPENSES_DB_PATH at a persistent disk so data survives restarts/redeploys.
-DB_PATH = Path(os.environ.get("EXPENSES_DB_PATH", Path(__file__).parent / "expenses.db"))
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+def get_connection() -> psycopg.Connection[DictRow]:
+    """Open a connection to the hosted Postgres database.
 
-def get_connection() -> sqlite3.Connection:
-    """Open a connection to the SQLite database."""
-    conn = sqlite3.connect(DB_PATH)
-    # turns rows into dict like
-    conn.row_factory = sqlite3.Row
-    return conn
+    The table is created once by db/schema.sql, not by this server.
+    Used as `with get_connection() as conn:`, it commits on success, rolls back on error, then closes.
+    """
+    # Read here rather than at import, so the file can be imported without a database configured.
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not set. Add it to the server's environment variables.")
+    # dict_row turns each row into a dict
+    return psycopg.Connection[DictRow].connect(database_url, row_factory=dict_row, connect_timeout=20)
 
-
-def init_db() -> None:
-    """Create the expenses table if it doesn't exist yet."""
-    with get_connection() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS expenses (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                date        TEXT NOT NULL,
-                amount      REAL NOT NULL,
-                category    TEXT NOT NULL,
-                description TEXT
-            )
-            """
-        )
-
-
-init_db()
 
 def validate_date(date_str: str) -> str:
     """Make sure a date is in YYYY-MM-DD format; raise an error if not."""
@@ -66,11 +51,12 @@ def add_expense(date: str, amount: float, category: str, description: str = "") 
     category = category.strip().title()
 
     with get_connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO expenses (date, amount, category, description) VALUES (?, ?, ?, ?)",
+        row = conn.execute(
+            "INSERT INTO expenses (date, amount, category, description) VALUES (%s, %s, %s, %s) RETURNING id",
             (date, amount, category, description),
-        )
-        new_id = cursor.lastrowid
+        ).fetchone()
+        assert row is not None  # RETURNING always gives back the inserted row
+        new_id = row["id"]
 
     return {
         "id": new_id,
@@ -92,10 +78,10 @@ def list_expenses(start_date: str, end_date: str) -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute(
             """
-            SELECT id, date, amount, category, description
+            SELECT id, date::text AS date, amount::float8 AS amount, category, description
             FROM expenses
-            WHERE date BETWEEN ? AND ?
-            ORDER BY date, id
+            WHERE date BETWEEN %s AND %s
+            ORDER BY expenses.date, id
             """,
             (start_date, end_date),
         ).fetchall()
@@ -117,14 +103,14 @@ def summarize_by_category(start_date: str | None = None, end_date: str | None = 
     params = []
     if start_date:
         validate_date(start_date)
-        conditions.append("date >= ?")
+        conditions.append("date >= %s")
         params.append(start_date)
     if end_date:
         validate_date(end_date)
-        conditions.append("date <= ?")
+        conditions.append("date <= %s")
         params.append(end_date)
     if category:
-        conditions.append("category = ?")
+        conditions.append("category = %s")
         params.append(category.strip().title())
 
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
@@ -134,8 +120,8 @@ def summarize_by_category(start_date: str | None = None, end_date: str | None = 
         rows = conn.execute(
             f"""
             SELECT category,
-                   ROUND(SUM(amount), 2) AS total,
-                   COUNT(*)              AS count
+                   SUM(amount)::float8 AS total,
+                   COUNT(*)            AS count
             FROM expenses
             {where_clause}
             GROUP BY category

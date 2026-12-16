@@ -10,4 +10,7 @@ wheels/
 .venv
 
 # Local SQLite data
-# *.db
+*.db
+
+# Secrets (database connection strings)
+.env
